@@ -293,9 +293,14 @@ def run_setup_hooks(*args, **kwargs):
         "pnts",
     )
 
+    # API key of the Google Map Tiles API, passed to the client by GoogleMapTilesRuleHandler
+    if not getattr(settings, "GOOGLE_MAP_TILES_API_KEY", None):
+        setattr(settings, "GOOGLE_MAP_TILES_API_KEY", os.getenv("GOOGLE_MAP_TILES_API_KEY", None))
+
     handlers = getattr(settings, "REQUEST_CONFIGURATION_RULES_HANDLERS", [])
     handlers.extend([
         "geonode_mapstore_client.handlers.BaseConfigurationRuleHandler",
+        "geonode_mapstore_client.handlers.GoogleMapTilesRuleHandler",
     ])
     setattr(settings, "REQUEST_CONFIGURATION_RULES_HANDLERS", handlers)
 

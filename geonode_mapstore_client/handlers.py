@@ -31,3 +31,21 @@ class BaseConfigurationRuleHandler(BaseRequestConfigurationRuleHandler):
             ]
         )
         return rules
+
+
+GOOGLE_MAP_TILES_URL_PATTERN = r"^https://tile\.googleapis\.com/"
+
+
+class GoogleMapTilesRuleHandler(BaseRequestConfigurationRuleHandler):
+    """
+    Passes the API key of the Google Map Tiles API to the `googletile` background layers of MapStore.
+    The key is read from `settings.GOOGLE_MAP_TILES_API_KEY` (environment variable `GOOGLE_MAP_TILES_API_KEY`)
+    and it is returned to all the users, anonymous ones too, because the backgrounds are visible to everyone.
+    The key is visible in the browser anyway: restrict it by HTTP referrer in the Google Cloud console.
+    """
+
+    def get_rules(self, request):
+        api_key = getattr(settings, "GOOGLE_MAP_TILES_API_KEY", None)
+        if not api_key:
+            return []
+        return [{"urlPattern": GOOGLE_MAP_TILES_URL_PATTERN, "params": {"key": api_key}}]

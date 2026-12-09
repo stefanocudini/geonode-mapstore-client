@@ -525,6 +525,83 @@ class BaseConfigurationRuleHandlerTestCase(GeoNodeBaseTestSupport):
         self.assertTrue(token2_found, "User2's token should be in their rules")
 
 
+class GoogleMapTilesRuleHandlerTestCase(GeoNodeBaseTestSupport):
+    """
+    Test cases for GoogleMapTilesRuleHandler.
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        self.user = User.objects.create_user(username="googleuser", password="googlepass")
+        self.factory = RequestFactory()
+
+    def get_rules(self, user):
+        from geonode_mapstore_client.handlers import GoogleMapTilesRuleHandler
+
+        request = self.factory.get("/")
+        request.user = user
+        return GoogleMapTilesRuleHandler().get_rules(request)
+
+    @override_settings(GOOGLE_MAP_TILES_API_KEY=None)
+    def test_no_rules_without_api_key(self):
+        """Test that no rule is returned when the API key is not configured."""
+        self.assertEqual(self.get_rules(AnonymousUser()), [])
+        self.assertEqual(self.get_rules(self.user), [])
+
+    @override_settings(GOOGLE_MAP_TILES_API_KEY="")
+    def test_no_rules_with_empty_api_key(self):
+        """Test that no rule is returned when the API key is empty."""
+        self.assertEqual(self.get_rules(self.user), [])
+
+    @override_settings(GOOGLE_MAP_TILES_API_KEY="TEST_GOOGLE_KEY")
+    def test_rule_for_anonymous_and_authenticated_users(self):
+        """Test that the Google Map Tiles rule is returned to all the users."""
+        from geonode_mapstore_client.handlers import GOOGLE_MAP_TILES_URL_PATTERN
+
+        expected = [{"urlPattern": GOOGLE_MAP_TILES_URL_PATTERN, "params": {"key": "TEST_GOOGLE_KEY"}}]
+        self.assertEqual(self.get_rules(AnonymousUser()), expected)
+        self.assertEqual(self.get_rules(self.user), expected)
+
+    def test_url_pattern_matches_only_the_google_map_tiles_api(self):
+        """Test that the rule applies only to the Google Map Tiles API URLs."""
+        import re
+        from geonode_mapstore_client.handlers import GOOGLE_MAP_TILES_URL_PATTERN
+
+        pattern = re.compile(GOOGLE_MAP_TILES_URL_PATTERN, re.IGNORECASE)
+        self.assertTrue(pattern.search("https://tile.googleapis.com/v1/createSession"))
+        self.assertTrue(pattern.search("https://tile.googleapis.com/v1/2dtiles/3/1/2?session=SESSION"))
+        self.assertFalse(pattern.search("https://tileXgoogleapis.com/v1/createSession"))
+        self.assertFalse(pattern.search("https://maps.googleapis.com/maps/api/js"))
+        self.assertFalse(pattern.search("https://example.com/?next=https://tile.googleapis.com/"))
+
+    def test_handler_is_registered_by_default(self):
+        """Test that the handler is in the default request configuration rules handlers."""
+        self.assertIn(
+            "geonode_mapstore_client.handlers.GoogleMapTilesRuleHandler",
+            settings.REQUEST_CONFIGURATION_RULES_HANDLERS,
+        )
+
+    @override_settings(GOOGLE_MAP_TILES_API_KEY="TEST_GOOGLE_KEY")
+    def test_view_returns_the_rule_to_anonymous_users(self):
+        """Test that the reqrules endpoint returns the Google Map Tiles rule to anonymous users."""
+        from geonode_mapstore_client.handlers import GOOGLE_MAP_TILES_URL_PATTERN, GoogleMapTilesRuleHandler
+        from geonode_mapstore_client.registry import RequestConfigurationRulesRegistry
+
+        previous_registry = RequestConfigurationRulesRegistry.REGISTRY
+        try:
+            RequestConfigurationRulesRegistry.REGISTRY = [GoogleMapTilesRuleHandler]
+            response = APIClient().get(reverse("request-rules"))
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(
+                {"urlPattern": GOOGLE_MAP_TILES_URL_PATTERN, "params": {"key": "TEST_GOOGLE_KEY"}},
+                response.json()["rules"],
+            )
+        finally:
+            RequestConfigurationRulesRegistry.REGISTRY = previous_registry
+
+
 class MetadataUrlizeTestCase(TestCase):
     """
     Test cases for the gn_urlize filter used by the metadata view templates.
